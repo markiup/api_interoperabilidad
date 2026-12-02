@@ -262,15 +262,18 @@ export class InteroperabilidadService {
       }));
 
     // Riego
-    const cultivoRiego =
-      cultivo.find((c) => c.cul_rie_acceso != null) || cultivo[0];
+    response.accesoRiego =
+      cultivo.some((c) => c.cul_rie_acceso != false) || false;
 
-    response.accesoRiego = cultivoRiego
-      ? Boolean(cultivoRiego.cul_rie_acceso)
-      : false;
-
-    response.fuenteAgua = cultivoRiego?.cul_rie_fuente_agua || '';
-    response.sistemaRiego = cultivoRiego?.cul_rie_sistema || '';
+    response.fuenteAgua =
+      cultivo.find((c) => c.cul_rie_fuente_agua != 'SIN REGISTRO')
+        ?.cul_rie_fuente_agua || 'SIN REGISTRO';
+    response.sistemaRiego =
+      cultivo.find((c) => c.cul_rie_sistema != 'SIN REGISTRO')
+        ?.cul_rie_sistema || 'SIN REGISTRO';
+    response.fuenteRiego = [...new Set(cultivo.map((c) => c.cul_fuente))].join(
+      ', ',
+    );
 
     // Cultivos y actividades
     response.totalCultivos = cultivo.length;
@@ -283,11 +286,72 @@ export class InteroperabilidadService {
     response.riego = response.accesoRiego;
 
     // Trazabilidad
-    response.trazabilidad = persona.map((p) => ({
-      fuente: p.per_fuente,
-      fechaCarga: p.per_reg_fecha,
-      estado: 'REGISTRADO',
-    }));
+    const FUENTES_INTER = ['RENAGRO', 'AFC', 'INFOCAMPO'] as const;
+    const registrosTrazabilidad: Array<{
+      fuente?: string;
+      fechaCarga?: Date | string | null;
+    }> = [
+      ...persona.map((p) => ({
+        fuente: p.per_fuente,
+        fechaCarga: p.per_reg_fecha,
+      })),
+      ...cultivo.map((c) => ({
+        fuente: c.cul_fuente,
+        fechaCarga: c.cul_reg_fecha,
+      })),
+      ...extension.map((e) => ({
+        fuente: e.ext_fuente,
+        fechaCarga: e.ext_reg_fecha,
+      })),
+      ...pecuario.map((p) => ({
+        fuente: p.pec_fuente,
+        fechaCarga: p.pec_reg_fecha,
+      })),
+      ...ubicacion.map((u) => ({
+        fuente: u.ubi_fuente,
+        fechaCarga: u.ubi_reg_fecha,
+      })),
+    ];
+
+    const trazabilidadPorFuente = new Map<
+      string,
+      { fuente: string; fechaCarga: Date | null }
+    >();
+
+    registrosTrazabilidad.forEach((registro) => {
+      const fuenteNormalizada = registro.fuente?.trim().toUpperCase();
+      if (
+        !fuenteNormalizada ||
+        !FUENTES_INTER.some((fuente) => fuente === fuenteNormalizada)
+      ) {
+        return;
+      }
+
+      const fecha = registro.fechaCarga ? new Date(registro.fechaCarga) : null;
+      const fechaCarga = fecha && !Number.isNaN(fecha.getTime()) ? fecha : null;
+      const actual = trazabilidadPorFuente.get(fuenteNormalizada);
+
+      if (
+        !actual ||
+        (fechaCarga && (!actual.fechaCarga || fechaCarga > actual.fechaCarga))
+      ) {
+        trazabilidadPorFuente.set(fuenteNormalizada, {
+          fuente: fuenteNormalizada,
+          fechaCarga,
+        });
+      }
+    });
+
+    response.trazabilidad = FUENTES_INTER.filter((fuente) =>
+      trazabilidadPorFuente.has(fuente),
+    ).map((fuente) => {
+      const registro = trazabilidadPorFuente.get(fuente);
+      return {
+        fuente,
+        fechaCarga: registro?.fechaCarga || null,
+        estado: 'REGISTRADO',
+      };
+    });
 
     // Fin de mapeo de respuesta
     return response;

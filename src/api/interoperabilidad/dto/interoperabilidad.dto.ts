@@ -29,6 +29,7 @@ export class InteroperabilidadDto {
  existenciaAgropecuaria: ExtencionAgropecuaria[];
 
  // Riego
+ fuenteRiego:string;
  accesoRiego:boolean;
  fuenteAgua:string;
  sistemaRiego:string;
@@ -98,7 +99,7 @@ class ExtencionAgropecuaria{
 }
 class Trazabilidad{
     fuente:string;
-    fechaCarga: Date;
+    fechaCarga: Date | null;
     estado:string;
 }
 
